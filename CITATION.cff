@@ -1,0 +1,30 @@
+cff-version: 1.2.0
+message: "If you use this code, please cite it as below."
+title: "Code for: Reducing GPU Power Consumption in Memory-Bound LLM Inference through Targeted Data Movement Optimization"
+type: software
+authors:
+  - family-names: Alharthi
+    given-names: Rawan
+    affiliation: "King Khalid University"
+version: 1.0.0
+date-released: 2026-12-01
+repository-code: "https://github.com/rawancss/GPU-Energy-LLM-Inference"
+license: MIT
+keywords:
+  - large language models
+  - LLM inference
+  - GPU energy
+  - FP8
+  - KV cache
+  - vLLM
+  - green AI
+preferred-citation:
+  type: thesis
+  thesis-type: "Master's thesis"
+  title: "Reducing GPU Power Consumption in Memory-Bound LLM Inference through Targeted Data Movement Optimization"
+  authors:
+    - family-names: Alharthi
+      given-names: Rawan
+  institution:
+    name: "King Khalid University"
+  year: 2026

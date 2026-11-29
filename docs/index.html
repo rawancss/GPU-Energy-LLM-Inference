@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FP8 KV cache: bytes read per decode step (Qwen3-4B, H100 PCIe)</title>
+<style>
+  :root { --text:#1f1e1b; --muted:#5f5e5a; --track:#ecebe6; --bg:#ffffff; --weights:#888780; --kv:#1D9E75; }
+  @media (prefers-color-scheme: dark) {
+    :root { --text:#ecebe6; --muted:#b4b2a9; --track:#2c2c2a; --bg:#161615; --weights:#9c9a92; --kv:#5DCAA5; }
+  }
+  body { margin:0; background:var(--bg); color:var(--text); font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 760px; margin: 40px auto; padding: 0 20px; }
+  h1 { font-size: 22px; font-weight: 600; margin: 0 0 6px; }
+  .sub { color: var(--muted); font-size: 14px; margin: 0 0 24px; line-height: 1.5; }
+  .ctrl { display:flex; align-items:center; gap:12px; font-size:15px; color:var(--muted); margin-bottom:20px; }
+  .ctrl input { flex:1; }
+  .ctrl output { min-width:48px; text-align:right; color:var(--text); font-weight:600; }
+  .row { margin-bottom:16px; }
+  .row .lab { display:flex; justify-content:space-between; font-size:14px; margin-bottom:5px; }
+  .row .lab b { font-weight:600; }
+  .row .lab span { color: var(--muted); }
+  .bar { display:flex; height:24px; border-radius:5px; overflow:hidden; background:var(--track); }
+  .legend { display:flex; gap:20px; flex-wrap:wrap; font-size:13px; color:var(--muted); margin-top:18px; }
+  .sw { display:inline-block; width:14px; height:14px; border-radius:3px; vertical-align:-2px; margin-right:6px; }
+  #note { font-size:15px; line-height:1.6; margin-top:16px; }
+  footer { margin-top:28px; font-size:12px; color:var(--muted); line-height:1.5; }
+</style>
+</head>
+<body>
+<main>
+  <h1>FP8 KV cache: bytes read per decode step</h1>
+  <p class="sub">Qwen3-4B (36 layers, 8 KV heads, head dim 128) on an NVIDIA H100 PCIe. Each decode step reads the model weights once for the whole batch, and each request's KV cache separately. Drag the batch size to see which part dominates.</p>
+
+  <div class="ctrl">
+    <label for="bs">Batch size</label>
+    <input id="bs" type="range" min="0" max="7" step="1" value="4">
+    <output id="bsv" for="bs">96</output>
+  </div>
+
+  <div id="rows"></div>
+
+  <div class="legend">
+    <span><span class="sw" style="background:var(--weights)"></span>Weights (shared by the batch)</span>
+    <span><span class="sw" style="background:var(--kv)"></span>KV cache (one per request)</span>
+    <span>Context ≈ 330 tokens per request</span>
+  </div>
+  <p id="note"></p>
+
+  <footer>
+    Analytical model: weights = 4.0 B parameters × bytes per weight; KV per token = 2 × layers × KV heads × head dim × bytes per value
+    = 147,456 bytes in BF16. Bytes per step = weights + batch × context × KV per token. Upper-bound traffic model; measured traffic comes from Nsight Compute (experiment E6).
+    <br>Rawan Alharthi · Master's thesis, King Khalid University.
+  </footer>
+</main>
+<script>
+  const BS = [1, 8, 32, 64, 96, 128, 256, 512];
+  const W16 = 8.0e9, KV16 = 147456, S = 330;
+  const cfg = [["BF16", 2, 2], ["FP8-W", 1, 2], ["FP8-KV", 2, 1], ["FP8-W+KV", 1, 1]];
+  const slider = document.getElementById("bs");
+  function gb(x) { return (x / 1e9).toFixed(x < 1e10 ? 2 : 1) + " GB"; }
+  function draw() {
+    const b = BS[+slider.value];
+    document.getElementById("bsv").textContent = b;
+    const data = cfg.map(([n, wb, kb]) => {
+      const w = W16 * wb / 2, k = b * S * KV16 * kb / 2;
+      return { n, w, k, t: w + k };
+    });
+    const base = data[0].t;
+    const rows = document.getElementById("rows");
+    rows.textContent = "";
+    for (const d of data) {
+      const save = d === data[0] ? "baseline" : "−" + Math.round(100 * (1 - d.t / base)) + "%";
+      const row = document.createElement("div"); row.className = "row";
+      const lab = document.createElement("div"); lab.className = "lab";
+      const name = document.createElement("b"); name.textContent = d.n;
+      const val = document.createElement("span"); val.textContent = gb(d.t) + " per step · " + save;
+      lab.append(name, val);
+      const bar = document.createElement("div"); bar.className = "bar";
+      const bw = document.createElement("div"); bw.style.width = (100 * d.w / base) + "%"; bw.style.background = "var(--weights)";
+      const bk = document.createElement("div"); bk.style.width = (100 * d.k / base) + "%"; bk.style.background = "var(--kv)";
+      bar.append(bw, bk);
+      row.append(lab, bar);
+      rows.appendChild(row);
+    }
+    const kvShare = Math.round(100 * data[0].k / data[0].t);
+    const sW = Math.round(100 * (1 - data[1].t / base)), sK = Math.round(100 * (1 - data[2].t / base));
+    document.getElementById("note").textContent =
+      `At batch ${b}, the KV cache is ${kvShare}% of the bytes read in BF16. FP8 weights alone remove ${sW}%, an FP8 KV cache alone removes ${sK}%` +
+      (sK > sW ? " — the cache is now the bigger target." : ".");
+  }
+  slider.addEventListener("input", draw);
+  draw();
+</script>
+</body>
+</html>

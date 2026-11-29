@@ -1,0 +1,16 @@
+# Thesis experiments - install on the rented H100 inside a fresh virtual environment.
+#
+# 1. Pick ONE vLLM version and write it below (e.g. vllm==0.X.Y). Never change it mid-study.
+# 2. Recommended install (uv picks the PyTorch build that matches the GPU driver):
+#        pip install uv
+#        uv venv --python 3.12 ~/venv && source ~/venv/bin/activate
+#        uv pip install -r requirements.txt --torch-backend=auto
+# 3. Run  python experiments/p1_preflight.py ; when it passes:
+#        uv pip freeze > requirements.lock.txt   (commit this file - it records EVERY version)
+# 4. On any later machine:  uv pip install -r requirements.lock.txt
+vllm @ https://github.com/vllm-project/vllm/releases/download/v0.32.0/vllm-0.32.0+cu129-cp38-abi3-manylinux_2_28_x86_64.whl
+nvidia-ml-py
+lm-eval[vllm]
+pandas
+matplotlib
+huggingface_hub
